@@ -30,7 +30,7 @@ button.alt{background:#f3d36b}button.white{background:#eaf4ec}button:disabled{op
 <div id="view"></div>
 <div class="top">
  <div class="panel brand"><b>🥬 HORTIFRUTI JARDIM CELESTE</b><small>Mercado virtual em 3D</small></div>
- <div class="panel stats"><div><span>CAIXA</span><strong id="cash">R$ 0,00</strong></div><div><span>CLIENTES</span><strong id="count">0</strong></div><div><span>⭐ NOTA</span><strong id="stars">—</strong></div><div><span>ESTOQUE BAIXO</span><strong id="low">0</strong></div></div>
+ <div class="panel stats"><div><span>CAIXA</span><strong id="cash">R$ 0,00</strong></div><div><span>CLIENTES</span><strong id="count">0</strong></div><div><span>⭐ NOTA</span><strong id="stars">—</strong></div><div><span>ESTOQUE BAIXO</span><strong id="low">0</strong></div><div><span>🌡️ HOJE</span><strong id="temp">--°C</strong></div></div>
 </div>
 <div id="goal" class="panel"><span>🎯 Meta do dia: <b>R$ 100</b></span><div id="goalBarWrap"><div id="goalBar"></div></div><span id="goalPct">0%</span></div>
 <div id="queue"></div>
@@ -42,7 +42,7 @@ button.alt{background:#f3d36b}button.white{background:#eaf4ec}button:disabled{op
 <div class="bottom">
  <b>🎙️ Operador de caixa</b>
  <div id="operatorText">Olá! Seja bem-vindo ao Hortifruti Jardim Celeste. Toque em “Receber cliente” para começar.</div>
- <div id="receipt">Nenhuma venda ainda.</div>
+ <div id="receipt">Nenhuma venda ainda.</div><div id="pdvInfo" style="font-size:12px;color:#ffe9a8;margin-top:3px">🧾 Caixa 1: R$ 0,00 · 🍦 Sorvetes: 0</div>
  <div class="payrow" id="payrow">
   <button data-pay="Pix">Pix</button><button data-pay="Dinheiro" class="alt">Dinheiro</button>
   <button data-pay="Débito" class="white">Débito</button><button data-pay="Crédito" class="white">Crédito</button>
@@ -60,7 +60,7 @@ button.alt{background:#f3d36b}button.white{background:#eaf4ec}button:disabled{op
  <p>1️⃣ Toque em <b>Receber cliente</b> — ele entra, passeia pelas bancas e faz um pedido.</p>
  <p>2️⃣ Quando ele chegar à fila do caixa, toque em <b>Atender no caixa</b> para passar os produtos.</p>
  <p>3️⃣ Escolha a forma de pagamento e ganhe ⭐ conforme a rapidez.</p>
- <p>🎯 Meta do dia: vender <b>R$ 100</b>. Fique de olho no estoque baixo e reponha as bancas!</p>
+ <p>🎯 Meta do dia: vender <b>R$ 100</b>. A fila fica sempre com <b>3 pessoas</b> esperando e o operador chama o próximo. Com o movimento, um <b>2º PDV</b> é instalado! 🍦 No calor, o freezer de sorvetes vende mais.</p>
  <p>🖐️ Arraste para girar a câmera, pinça para aproximar. Setinhas roxas movem seu personagem.</p>
  <button id="btnStart">▶ Começar a jogar</button>
 </div></div>
@@ -76,6 +76,10 @@ const PRODUCTS=[
 const NAMES=["Maria","João","Ana","Carlos","Fernanda","Paulo","Juliana","Roberto","Camila","Lucas","Beatriz","Marcos"];
 let scene,camera,renderer,orbit,player=null,walk=true,total=0,served=0,ratingSum=0,ratingCount=0,goalDone=false;
 let people=[],produce=[],queue=[],serving=null,pendingTotal=0,nameIdx=0;
+let pdv2=false,pdv1Sales=0,pdv2Sales=0,pdv2Busy=false,iceSold=0,iceValue=0,started=false;
+const TEMP=24+Math.floor(Math.random()*15); // 24-38°C
+const ICE={name:"Sorvete",price:4.50,stock:24,flavors:["Morango","Chocolate","Limão","Uva","Coco","Manga"]};
+function iceChance(){return Math.max(.08,Math.min(.85,(TEMP-20)/22))}
 const moveKeys={up:false,down:false,left:false,right:false};
 const $=id=>document.getElementById(id);
 const money=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -96,6 +100,23 @@ function shelf(x,z,ci){cube(3.1,.55,1.25,0x8b5937,x,.35,z);cube(3.1,.12,1.25,0x5
   for(let k=0;k<12;k++)fruit(.17,PRODUCTS[(k+t+ci)%PRODUCTS.length].color,x-1.3+k*.24,1.3+t*1.05,z+(k%2)*.34)}}
 function island(x,z,ci){cube(3.5,.65,2.4,0x8c5732,x,.35,z);cube(3.5,.12,2.4,0x51351f,x,.72,z);
  for(let r=0;r<3;r++)for(let k=0;k<8;k++)fruit(.19,PRODUCTS[(r+k+ci)%PRODUCTS.length].color,x-1.35+k*.39,.98,z-.8+r*.7)}
+function buildFreezer(){
+ cube(3.6,1.15,1.7,0xeaf6fb,12.2,.58,1.5);cube(3.7,.14,1.8,0x7fc7e8,12.2,1.22,1.5);
+ cube(3.2,.5,.1,0x2b7fb8,12.2,.62,.62);
+ const cols=[0xff5f8f,0x6b3b1f,0xb7e26b,0x8a62b8,0xffffff,0xffb03a];
+ for(let k=0;k<12;k++){const x=10.8+k*.26;
+  const pop=cube(.16,.42,.16,cols[k%6],x,1.5,1.5);pop.rotation.z=(k%2?.18:-.18);
+  cube(.05,.22,.05,0xd9b380,x,1.22,1.5);}
+ cube(3.4,.55,.12,0xff5f8f,12.2,2.35,.7);
+}
+let pdv2Group=null;
+function buildPdv2(){
+ pdv2Group=new THREE.Group();scene.add(pdv2Group);
+ cube(4.3,1.2,2,0x765039,-9,.6,7,pdv2Group);cube(2.3,.12,1,0x2e3a38,-9.6,1.25,6.8,pdv2Group);
+ cube(.5,.7,.45,0x202a28,-7.5,1.85,6.4,pdv2Group);cube(.4,.28,.3,0x68d7a5,-7.5,2.35,6.4,pdv2Group);
+ cube(3.6,.6,.14,0x277c49,-9,2.9,6.1,pdv2Group);
+ const op=person(-8,5,0x2b7fb8,true);op.rotation.y=Math.PI;people.push(op);
+}
 function frameCamera(){
  const portrait=innerHeight>innerWidth;
  camera.aspect=innerWidth/innerHeight;
@@ -129,6 +150,18 @@ function build(){
  const restocker=person(-12,0,0x198344,true);restocker.userData={staff:true,path:[[-12,0],[-6,-6],[0,3],[6,-6],[-12,0]],step:0,speed:.03};people.push(restocker);
  player=person(0,9.5,0x268448,true);player.scale.set(1.1,1.1,1.1);people.push(player);
  cube(4,.12,.3,0x277c49,0,.1,12.4);
+ buildFreezer();
+ // clientes passeando pela loja (movimento constante)
+ const wanderPaths=[[[-11,11],[-7,3],[-2,-3],[4,3],[8,-2],[0,8],[-11,11]],
+  [[11,11],[6,4],[0,-6],[-6,2],[-11,8],[11,11]],
+  [[-11,6],[-4,-6],[3,-7],[9,0],[4,8],[-11,6]],
+  [[11,6],[5,-4],[-3,4],[-9,-3],[0,9],[11,6]],
+  [[0,11],[-8,0],[-2,-8],[6,-4],[10,5],[0,11]],
+  [[-11,11],[0,5],[8,-6],[11,4],[2,10],[-11,11]]];
+ wanderPaths.forEach((path,i)=>{
+  const w=person(path[0][0],path[0][1],[0x3b83cc,0xd95f4f,0xe1b84a,0x8a62b8,0x55a67a,0xe07ba7][i%6],false);
+  w.userData={wander:true,path,step:1,speed:.04+Math.random()*.025};people.push(w);
+ });
  frameCamera();animate();
 }
 function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();
@@ -141,29 +174,45 @@ function updateHud(){
  $("stars").textContent=ratingCount?(ratingSum/ratingCount).toFixed(1):"—";
  $("low").textContent=PRODUCTS.filter(p=>p.stock<=3).length;
  const pct=Math.min(100,Math.round(total/100*100));$("goalBar").style.width=pct+"%";$("goalPct").textContent=pct+"%";
+ $("temp").textContent=TEMP+"°C"+(TEMP>=32?" 🔥":"");
+ $("pdvInfo").textContent="🧾 Caixa 1: "+money(pdv1Sales)+(pdv2?" · 🧾 Caixa 2: "+money(pdv2Sales):" · Caixa 2 abre com o movimento")+" · 🍦 Sorvetes: "+iceSold+" ("+money(iceValue)+") · 🌡️ "+TEMP+"°C"+(TEMP>=32?" — calor, sorvete vende mais!":"");
  $("queue").innerHTML=queue.length?queue.map((c,i)=>'<span class="qchip'+(i===0?" next":"")+'">'+(i===0?"⏭️ ":"")+"🧑 "+c.name+" — "+c.order.map(o=>o.name).join(", ")+"</span>").join(""):'<span class="qchip">Fila vazia — receba um cliente 👥</span>';
 }
 function makeOrder(){
  const n=2+Math.floor(Math.random()*3),idx=[...PRODUCTS.keys()].sort(()=>Math.random()-.5).slice(0,n);
- return idx.map(i=>({name:PRODUCTS[i].name,price:PRODUCTS[i].price,qty:Math.round((.5+Math.random()*1.5)*10)/10,ref:PRODUCTS[i]}));
+ const items=idx.map(i=>({name:PRODUCTS[i].name,price:PRODUCTS[i].price,qty:Math.round((.5+Math.random()*1.5)*10)/10,ref:PRODUCTS[i]}));
+ if(Math.random()<iceChance())items.push({name:"Sorvete de "+ICE.flavors[Math.floor(Math.random()*ICE.flavors.length)],price:ICE.price,qty:1,ice:true});
+ return items;
 }
-function newCustomer(){
- if(queue.length>=6){toast("Fila cheia! Atenda os clientes primeiro 🧾");return}
+function newCustomer(silent){
+ if(queue.length>=8)return;
  const name=NAMES[nameIdx++%NAMES.length];
  const p=person(-11,11,[0x3b83cc,0xd95f4f,0xe1b84a,0x8a62b8,0x55a67a][Math.floor(Math.random()*5)],false);
  const c={name,order:makeOrder(),mesh:p,arrivedAt:Date.now(),state:"shopping",
-  path:[[-11,11],[-6,4],[-2,-2],[3,2]],step:0,speed:.055+Math.random()*.02};
+  path:[[-11,11],[-6+Math.random()*4,4],[-2+Math.random()*6,-2],[3,2]],step:0,speed:.06+Math.random()*.025};
  p.userData={customer:c};people.push(p);queue.push(c);updateHud();
- say(name+" entrou! Pedido: "+c.order.map(o=>o.name+" "+o.qty+"kg").join(", ")+".");
- beep(660);toast("👥 "+name+" entrou na loja!");
+ if(!silent){say(name+" entrou! Pedido: "+c.order.map(o=>o.name+(o.ice?"":" "+o.qty+"kg")).join(", ")+".");
+ beep(660);toast("👥 "+name+" entrou na loja!");}
 }
 function queueSpot(i){return [7.2,4.6+i*1.5]}
+function ensureQueue(){
+ if(!started||!walk)return;
+ const inSystem=queue.filter(c=>c.state==="shopping"||c.state==="waiting").length;
+ // mantém 3 esperando: repõe quem saiu (shopping a caminho conta para não passar muito)
+ for(let i=inSystem;i<3;i++)newCustomer(true);
+}
+setInterval(ensureQueue,2500);
 function serve(){
  if(serving){toast("Termine o pagamento do cliente atual 💳");return}
  const c=queue.find(x=>x.state==="waiting");
  if(!c){toast(queue.length?"⏳ O cliente ainda está passeando pelas bancas...":"👥 Receba um cliente primeiro!");return}
  serving=c;c.state="serving";pendingTotal=0;const lines=[];
  c.order.forEach(o=>{
+   if(o.ice){
+     if(ICE.stock<=0){lines.push("❌ "+o.name+" (freezer vazio)");return}
+     ICE.stock--;iceSold++;iceValue+=o.price;pendingTotal+=o.price;
+     lines.push("🍦 "+o.name+" — "+money(o.price));return;
+   }
    if(o.ref.stock<=0){lines.push("❌ "+o.name+" (sem estoque)");return}
    o.ref.stock=Math.max(0,o.ref.stock-Math.ceil(o.qty));
    const line=o.price*o.qty;pendingTotal+=line;lines.push(o.name+" "+o.qty+"kg — "+money(line));
@@ -174,20 +223,53 @@ function serve(){
 }
 function pay(method){
  if(!serving)return;
- const c=serving;serving=null;total+=pendingTotal;served++;
+ const c=serving;serving=null;total+=pendingTotal;pdv1Sales+=pendingTotal;served++;
  const waitSec=(Date.now()-c.arrivedAt)/1000;
  const stars=waitSec<45?5:waitSec<90?4:waitSec<150?3:2;
  ratingSum+=stars;ratingCount++;
  queue=queue.filter(x=>x!==c);c.state="leaving";c.path=[[c.mesh.position.x,c.mesh.position.z],[0,11],[-11,11]];c.step=0;
  $("payrow").style.display="none";
  $("receipt").textContent="✅ "+c.name+" pagou "+money(pendingTotal)+" no "+method+" — avaliação "+"⭐".repeat(stars);
- say("Pagamento no "+method+" confirmado. Obrigado, "+c.name+"! Volte sempre!");
- beep(1180,.15);updateHud();
+ beep(1180,.15);updateHud();ensureQueue();maybeInstallPdv2();
+ const next=queue.find(x=>x.state==="waiting");
+ if(next){toast("📣 Próximo, por favor! "+next.name);
+   say("Pagamento no "+method+" confirmado. Obrigado, "+c.name+"! Próximo, por favor! "+next.name+", pode vir ao caixa 1.");}
+ else say("Pagamento no "+method+" confirmado. Obrigado, "+c.name+"! Volte sempre!");
  if(total>=100&&!goalDone){goalDone=true;setTimeout(()=>{toast("🎉 META DO DIA BATIDA! "+money(total));say("Parabéns! Você bateu a meta do dia!")},600)}
 }
+function maybeInstallPdv2(){
+ if(pdv2||!(served>=5||total>=50))return;
+ pdv2=true;buildPdv2();updateHud();
+ toast("🎉 Novo PDV instalado! Caixa 2 aberto!");
+ say("O movimento aumentou! Um novo PDV foi instalado e o caixa 2 já está atendendo.");
+ beep(1320,.2);
+}
+function pdv2Serve(){
+ if(!pdv2||pdv2Busy||!walk)return;
+ const c=queue.find(x=>x.state==="waiting"&&x!==serving);
+ if(!c)return;
+ pdv2Busy=true;c.state="serving2";
+ toast("🧾 Caixa 2 chamou "+c.name);
+ say("Caixa 2 livre! "+c.name+", por favor, venha ao caixa 2.");
+ setTimeout(()=>{
+   let sum=0;
+   c.order.forEach(o=>{
+     if(o.ice){if(ICE.stock>0){ICE.stock--;iceSold++;iceValue+=o.price;sum+=o.price}return}
+     if(o.ref.stock>0){o.ref.stock=Math.max(0,o.ref.stock-Math.ceil(o.qty));sum+=o.price*o.qty}
+   });
+   total+=sum;pdv2Sales+=sum;served++;
+   ratingSum+=5;ratingCount++;
+   queue=queue.filter(x=>x!==c);c.state="leaving";
+   c.path=[[c.mesh.position.x,c.mesh.position.z],[-4,10],[-11,11]];c.step=0;
+   pdv2Busy=false;updateHud();ensureQueue();
+   $("receipt").textContent="✅ Caixa 2 atendeu "+c.name+" — "+money(sum);
+   if(total>=100&&!goalDone){goalDone=true;toast("🎉 META DO DIA BATIDA! "+money(total));say("Parabéns! Você bateu a meta do dia!")}
+ },3500);
+}
+setInterval(pdv2Serve,4000);
 function restock(){
- PRODUCTS.forEach(p=>p.stock+=10);produce.forEach(o=>o.visible=true);updateHud();
- toast("📦 Bancas repostas!");say("Reposição concluída. Bancas cheias e organizadas.");beep(720);
+ PRODUCTS.forEach(p=>p.stock+=10);ICE.stock+=12;produce.forEach(o=>o.visible=true);updateHud();
+ toast("📦 Bancas e freezer repostos!");say("Reposição concluída. Bancas e freezer de sorvetes cheios.");beep(720);
 }
 function animate(){
  requestAnimationFrame(animate);
@@ -198,6 +280,7 @@ function animate(){
  if(walk){
   queue.forEach((c,i)=>{
     if(c.state==="shopping"&&c.step>=c.path.length){c.state="waiting";toast("🧾 "+c.name+" chegou à fila do caixa!");beep(780)}
+    if(c.state==="serving2"){moveToward(c.mesh,-9.2,4.4,c.speed);return}
     if(c.state==="waiting"||c.state==="serving"){
       const qi=queue.filter(x=>x.state==="waiting"||x.state==="serving").indexOf(c);
       const t=queueSpot(Math.max(0,qi));
@@ -207,6 +290,7 @@ function animate(){
   });
   people.forEach(p=>{
     if(p.userData.staff){const u=p.userData,t=u.path[u.step];if(moveToward(p,t[0],t[1],u.speed))u.step=(u.step+1)%u.path.length}
+    if(p.userData.wander){const u=p.userData,t=u.path[u.step];if(moveToward(p,t[0],t[1],u.speed))u.step=(u.step+1)%u.path.length}
     const c=p.userData.customer;
     if(c&&c.state==="leaving"){if(c.step<c.path.length){const t=c.path[c.step];if(moveToward(p,t[0],t[1],.07))c.step++}
       else{scene.remove(p);p.userData.customer=null}}
@@ -219,12 +303,14 @@ function moveToward(mesh,tx,tz,speed){
  if(d<.18)return true;
  mesh.position.x+=dx/d*speed;mesh.position.z+=dz/d*speed;mesh.rotation.y=Math.atan2(dx,dz);return false;
 }
-$("btnReceive").onclick=newCustomer;
+$("btnReceive").onclick=()=>{started=true;newCustomer()};
 $("btnServe").onclick=serve;
 $("btnRestock").onclick=restock;
 $("btnPause").onclick=()=>{walk=!walk;$("btnPause").textContent=walk?"🚶 Pausar":"▶ Continuar";toast(walk?"Clientes voltaram a andar.":"Movimento pausado.")};
 document.querySelectorAll("#payrow button").forEach(b=>b.onclick=()=>pay(b.dataset.pay));
-$("btnStart").onclick=()=>{$("tutorial").style.display="none";say("Olá! Seja bem-vindo ao Hortifruti Jardim Celeste! Toque em Receber cliente.");beep(880);newCustomer()};
+$("btnStart").onclick=()=>{$("tutorial").style.display="none";started=true;
+ say("Olá! Seja bem-vindo ao Hortifruti Jardim Celeste! Hoje faz "+TEMP+" graus"+(TEMP>=32?", calor bom para vender sorvete!":".")+" A fila já está formada com 3 pessoas.");
+ beep(880);newCustomer(true);newCustomer(true);newCustomer(true);updateHud()};
 function setMove(dir,on){moveKeys[dir]=on}
 document.querySelectorAll(".dpad [data-dir]").forEach(b=>{const d=b.dataset.dir;
  b.addEventListener("pointerdown",e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}setMove(d,true)});
